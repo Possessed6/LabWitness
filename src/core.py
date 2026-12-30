@@ -14,6 +14,7 @@ import time
 import uuid
 import reader
 import attention
+import briefing
 
 ROOT = Path(__file__).resolve().parents[1]
 TZ = dt.timezone(dt.timedelta(hours=8))
@@ -38,7 +39,8 @@ CREATE TABLE flagged(eid INTEGER NOT NULL,topic TEXT NOT NULL,quote TEXT NOT NUL
 CREATE TABLE archive(id INTEGER PRIMARY KEY, stamp TEXT,category TEXT,topic TEXT,
  body TEXT,refs TEXT,supersedes INTEGER);
 """
-STYLE = """让负责人在手机上看懂比上次多知道了什么、为什么、有什么影响。
+STYLE = briefing.DEFAULT
+LEGACY_STYLE = """让负责人在手机上看懂比上次多知道了什么、为什么、有什么影响。
 先写对科研或交付判断的改变。首句说明结论与影响，常规建议 120 到 260 字，静默时一两句话。有重大风险时不为缩短篇幅而漏掉关键信息。沿用目标、进度、方法理由、风险、下一步五项，可自然合并。
 进度要交代之前还不知道什么、为什么要做这一步、现在能排除什么、仍不能推出什么。
 本轮时间只按 new_evidence_time 的新增区间说明，旧证据标出截止时间。

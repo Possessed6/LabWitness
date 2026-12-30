@@ -10,6 +10,7 @@ import unicodedata
 import integrity
 import minimax
 import attention
+import briefing
 import core
 import reader
 
@@ -64,6 +65,8 @@ def incident(db,lo,sources):
     names={s["id"]:s for s in sources if s["active"]}
     def label(sid):
         title=attention.safe_quote(reader.safe(str(names[sid]["name"])),22)
+        if core.get(db,"onboard"):
+            return "「"+briefing.safe_title(names[sid]["name"])+"」"
         return title if title and sum(s["name"]==names[sid]["name"] for s in names.values())==1 else f"来源 {sid}"
     missing=[s for s in view["by_source"] if s["incomplete"]]
     pieces=[]
@@ -82,9 +85,9 @@ def incident(db,lo,sources):
         extra=f"，其中 {view['flagged']} 条需优先核对" if view["flagged"] else ""
         pieces.append(f"自上次确认后，{lead}可见新增对话 {view['messages']} 条{extra}。")
     state=attention.overview(db,lo)
-    # Retain automatic quotes, so a retraction or a late change does not
-    # disappear just because it falls outside the short prose budget.
-    excerpt=attention.footer(db,{"after":lo})
+    if attention.ready(db):
+        state["topics"]=briefing.topics(db,lo)
+    excerpt=briefing.reminder(state) if core.get(db,"onboard") else attention.footer(db,{"after":lo})
     if view["selection_warning"]:
         pieces.append("统计取舍会改变结果，应先核对原表和计算范围。不能据此推断原始数据已删除或已有新的验收结论。")
     if excerpt:

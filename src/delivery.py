@@ -8,6 +8,7 @@ import core
 import minimax
 import reader
 import attention
+import briefing
 import scope_check
 import claims
 import integrity
@@ -309,7 +310,7 @@ def _cutoff_note(tail,draft):
     return f"本报依据北京时间 {label} 冻结的记录。整理时{detail}，留待下轮核对。"
 
 
-def seal(task, token, summary="", mobile=False):
+def seal(task, token, summary="", mobile=False, research=False):
     from reports import sources,read_style
     summary=summary.strip()
     if len(summary)>600 or reader.safe(summary)!=summary:
@@ -342,7 +343,12 @@ def seal(task, token, summary="", mobile=False):
         _check_text(packet,draft)
         # Optional phone mode limits only the author's text. Never clip the
         # draft or suppress an automatic quote to make a length budget.
-        if mobile:
+        research=bool(research or core.get(db,"onboard"))
+        if research:
+            if "briefing" not in packet:
+                raise ValueError("旧版未封稿批次请在下一独立轮次重新准备")
+            briefing.validate(packet,draft)
+        elif mobile:
             quiet=not (packet["new_evidence_time"]["new_records"] or packet["attention"].get("new_count"))
             limit=86 if quiet else 160
             if len(draft)>limit:
@@ -377,23 +383,26 @@ def seal(task, token, summary="", mobile=False):
         core.enforce_binding(db)
         tail=_tail(db,packet,in_progress)
         cutoff=_cutoff_note(tail,draft)
-        notice=attention.footer(db,packet,draft)
-        # This footer is generated locally and included in the strict comparison.
-        expected=draft
-        if packet["coverage"].get("historic_sample"):
-            expected += "\n\n本次接手对部分历史只展示节选，重要结论应按原文复核。"
-        if packet["coverage"].get("redacted"):
-            expected += "\n\n有敏感内容未保留，相关结论暂不能判定。"
-        if notice:
-            if packet["attention"]["new_count"]>4:
-                expected=f"本轮有 {packet['attention']['new_count']} 条新记录需核对，以下内容可能影响判断。\n"+notice+"\n\n"+expected
-            else:
-                expected += "\n\n" + notice
-        correction=(packet.get("last_incident") or {}).get("correction")
-        if correction:
-            expected=correction+"\n\n"+expected
-        if cutoff:
-            expected=cutoff+"\n\n"+expected
+        if research:
+            expected=briefing.render(packet,draft,cutoff)
+        else:
+            notice=attention.footer(db,packet,draft)
+            # This footer is generated locally and included in the strict comparison.
+            expected=draft
+            if packet["coverage"].get("historic_sample"):
+                expected += "\n\n本次接手对部分历史只展示节选，重要结论应按原文复核。"
+            if packet["coverage"].get("redacted"):
+                expected += "\n\n有敏感内容未保留，相关结论暂不能判定。"
+            if notice:
+                if packet["attention"]["new_count"]>4:
+                    expected=f"本轮有 {packet['attention']['new_count']} 条新记录需核对，以下内容可能影响判断。\n"+notice+"\n\n"+expected
+                else:
+                    expected += "\n\n" + notice
+            correction=(packet.get("last_incident") or {}).get("correction")
+            if correction:
+                expected=correction+"\n\n"+expected
+            if cutoff:
+                expected=cutoff+"\n\n"+expected
         if reader.safe(expected)!=expected:
             raise ValueError("正文或待核提示含敏感信息，请核实")
         seal_data=dict(**proof,summary=summary,draft=draft,expected=expected,packet_sha256=digest)

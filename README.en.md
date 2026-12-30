@@ -12,7 +12,11 @@ In a local MiniMax Code task, send this message.
 
 **For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
 
-## V3.5.1 intake and recovery
+## V3.6 research briefs
+
+Reports explain what changed, who chose the approach, the stated reasons and tradeoffs, what evidence was checked, and whether a decision is needed. Quiet checks stay short. Existing automatic jobs keep their schedules. Custom templates are preserved. Internal identifiers are screened with heuristics that can miss or misclassify terms. Raw evidence remains local. Manual workflows can opt in with `seal --research`.
+
+## Intake and recovery
 
 When routine messages arrive during drafting, the report identifies its snapshot time and leaves later messages for the next verified interval. Changes to approval, flagged evidence and read failures still block publication.
 

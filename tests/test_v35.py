@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sqlite3
+import brief_fixture
 import unittest
 from unittest.mock import patch
 
@@ -122,7 +123,7 @@ class Resume(unittest.TestCase):
         self.mm.begin()
         p=delivery.cycle(self.task,full=True)["packet"]
         review_all(self.task,p)
-        Path(p["input"]).write_text("首轮仍需核实数据，不能放行。",encoding="utf8")
+        Path(p["input"]).write_text(brief_fixture.example("首轮仍需核实数据，不能放行。"),encoding="utf8")
         self.mm.end(delivery.seal(self.task,p["token"])["final_text"])
         self.assertEqual(self.plan()["action"],"inspect_first")
         self.assertEqual(onboard.check(self.task)["action"],"create_cron")

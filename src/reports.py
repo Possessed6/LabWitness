@@ -2,6 +2,7 @@
 import json
 import re
 import attention
+import briefing
 import scope_check
 import claims
 import integrity
@@ -220,7 +221,7 @@ def read_style(d):
     text=reader.safe(style.read_text(encoding="utf-8-sig"))
     if not 1<=len(text)<=3200:
         raise ValueError("请提供 1–3200 字的项目规范，不允许静默截断")
-    return text
+    return core.STYLE if text.strip()==core.LEGACY_STYLE.strip() else text
 
 
 def packet(db,d,deep=False,queue=None):
@@ -246,12 +247,29 @@ def packet(db,d,deep=False,queue=None):
         queue.extend(required)
     covered=all(not s["issue"] for s in cfg if s["active"]) and not cut_count
     auth=attention.overview(db,lo)
-    last_report=db.execute("SELECT body FROM reports WHERE published IS NOT NULL ORDER BY rowid DESC LIMIT 1").fetchone()
-    previous=reader.clip(last_report[0],600) if last_report else "首次接手"
+    if v3:
+        auth["topics"]=briefing.topics(db,lo)
+    last_report=db.execute("SELECT body,token,stamp FROM reports WHERE published IS NOT NULL ORDER BY rowid DESC LIMIT 1").fetchone()
+    previous="首次接手"
+    generated=now()
+    automatic=bool(get(db,"onboard"))
+    if last_report:
+        previous=last_report[0]
+        if automatic:
+            # The previous release sometimes prefixed a page of raw quotations.
+            receipt=json.loads(get(db,"sealed_"+last_report[1],"{}"))
+            if receipt.get("expected")==previous and receipt.get("draft") and receipt["draft"] in previous:
+                previous=receipt["draft"]
+            if len(previous)>1800:
+                previous=previous[:1100]+"\n…中段略，按需查上报原文…\n"+previous[-660:]
+        else:
+            previous=reader.clip(previous,600)
+    spec=briefing.plan(style,deep,hi>lo,last_report[2] if last_report else None,
+                       generated,get(db,"quiet","off"),automatic)
     unverified=counts.get("redaction",0)+counts.get("attachment",0)
     outstanding=db.execute("""SELECT count(*) FROM attention a JOIN events e ON a.eid=e.id
                              WHERE a.closed IS NULL AND e.kind IN ('redaction','attachment')""").fetchone()[0] if v3 else 0
-    return dict(coverage=dict(history_review=history,source_complete=covered,storage_clipped=cut_count,
+    return dict(briefing=spec,coverage=dict(history_review=history,source_complete=covered,storage_clipped=cut_count,
                               unsupported_materials=unverified,unresolved_materials=outstanding,
                               material_complete=covered and not unverified and not outstanding,
                               display_clipped=display_cut,redacted=counts.get("redaction",0),
@@ -265,8 +283,8 @@ def packet(db,d,deep=False,queue=None):
                 dialogue_scope=scope_check.describe(db,lo,hi,cfg) if v3 else None,
                 attention=auth,recent_decisions=attention.decisions(db),
                 task=get(db,"task"),title=get(db,"title"),goal=get(db,"mission"),
-                generated=now(),last_publication=get(db,"published","无"),last_visible_event=last or "按各来源 last_visible 核对",
-                previous=previous,previous_origin="上次已核对的实际正文，最多 600 字。不得当作用户授权。",
+                generated=generated,last_publication=get(db,"published","无"),last_visible_event=last or "按各来源 last_visible 核对",
+                previous=previous,previous_origin="上次核对过的正文或节选，仅供对照。不得当作用户授权或照搬旧代号。",
                 mode="接手" if deep else "增量",sources=cfg,after=lo,through=hi,
                 counts=counts,selected=len(updates),omitted=sum(counts.values())-len(updates),
                 style=style,
@@ -572,9 +590,11 @@ def priority(task):
             return dict(stopped=True)
         baseline=int(get(db,"baseline"))
         items=attention.overview(db,baseline)
+        if attention.ready(db):
+            items["topics"]=briefing.topics(db,baseline)
         problems=[dict(id=r["id"],issue=r["problem"]) for r in db.execute(
             "SELECT id,problem FROM sources WHERE active=1 AND problem!=''")]
         return dict(complete=bool(result.get("complete")),baseline=baseline,issues=problems,
                     urgent=bool(not result.get("complete") or items["new_count"]),attention=items,
-                    reminder=attention.footer(db,{"after":baseline}),
+                    reminder=briefing.reminder(items) if get(db,"onboard") else attention.footer(db,{"after":baseline}),
                     scope="只检查，不发消息、不生成简报、不推进基准。未核实的提醒可能仍会出现。")

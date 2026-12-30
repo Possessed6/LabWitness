@@ -1,5 +1,6 @@
 """Run via unittest discovery. All databases, logs and sessions are temporary replicas."""
 from pathlib import Path
+import brief_fixture
 import sys
 sys.path[:0]=[str(Path(__file__).resolve().parents[1])]
 import onboard as ob
@@ -41,7 +42,7 @@ class Chain(unittest.TestCase):
         mm.begin()
         p=delivery.cycle(task)["packet"]
         review_all(task,p)
-        Path(p["input"]).write_text("当前仍在整理数据，没有依据判定合格。",encoding="utf8")
+        Path(p["input"]).write_text(brief_fixture.example("当前仍在整理数据，没有依据判定合格。"),encoding="utf8")
         text=delivery.seal(task,p["token"])["final_text"]
         with self.assertRaises(ValueError):
             ob.check(task)
@@ -62,7 +63,7 @@ class Chain(unittest.TestCase):
             mm.begin()
             p=delivery.cycle(task)["packet"]
             review_all(task,p)
-            Path(p["input"]).write_text("首报更正，数据仍在整理。",encoding="utf8")
+            Path(p["input"]).write_text(brief_fixture.example("首报更正，数据仍在整理。"),encoding="utf8")
             mm.end(delivery.seal(task,p["token"])["final_text"])
             self.assertEqual(ob.check(task)["action"],"create_cron")
             return

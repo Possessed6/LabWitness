@@ -1,6 +1,7 @@
 """A live source may keep appending while a verified report is drafted."""
 from pathlib import Path
 from unittest.mock import patch
+import brief_fixture
 import unittest
 
 import test_v35
@@ -200,7 +201,7 @@ class InterruptedIntake(unittest.TestCase):
         p=step["packet"]
         self.assertEqual(p["after"],0)
         review_all(self.task,p)
-        Path(p["input"]).write_text("第二组仍需核实。",encoding="utf8")
+        Path(p["input"]).write_text(brief_fixture.example("第二组仍需核实。"),encoding="utf8")
         with self.src.open("a",encoding="utf8") as f:
             f.write(msg("第三组也已开始。"))
         reply=delivery.seal(self.task,p["token"])["final_text"]
