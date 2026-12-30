@@ -144,21 +144,72 @@ def _required(db,lo,hi,shown,initial):
     if not attention.ready(db):
         return []
     complete={e["id"] for e in shown if not e["cut"]}
-    # The first and most recent user directions of each source are also
-    # mandatory at intake, even if none of the words match our lexicon.
-    key_users=set()
-    if initial:
-        for (src,) in db.execute("SELECT id FROM sources"):
-            for order,n in (("ASC",4),("DESC",32)):
-                key_users.update(r[0] for r in db.execute(
-                    "SELECT id FROM events WHERE src=? AND kind='user' AND id>? AND id<=? ORDER BY id "+order+" LIMIT ?",
-                    (src,lo,hi,n)))
+    # The first report must include every user direction and relay.
+    # A relay represents another agent, never the user's consent.
     sql="""SELECT e.id,e.kind,s.code FROM events e LEFT JOIN signals s ON e.id=s.eid
            WHERE e.id>? AND e.id<=? AND (s.eid IS NOT NULL OR
+                (e.kind='result' AND (e.body LIKE '代理间转述（%' OR e.body LIKE '代理发言记录（%')) OR
                 e.kind IN ('user','assistant','objective','goal','goal_state','redaction','attachment','disposition'))
            ORDER BY coalesce(s.weight,0) DESC,e.id"""
     return [i for i,kind,code in db.execute(sql,(lo,hi)) if i not in complete and
-            (not initial or code or i in key_users or kind in ("objective","goal","goal_state","disposition"))]
+            (not initial or code or kind in ("user","result","objective","goal","goal_state","disposition"))]
+
+
+def _intake_review(db,lo,hi,shown,initial,required):
+    """Select historical evidence once. Never move the boundary on a retry."""
+    if not initial or lo or get(db,"published") or not attention.ready(db):
+        return required, None
+    needed=set(required)
+
+    # Respect an earlier, explicitly scoped intake even after upgrading.
+    policy=json.loads(get(db,"first_repair","null"))
+    end=hi
+    prior=db.execute("SELECT hi FROM reports ORDER BY rowid LIMIT 1").fetchone()
+    if prior:
+        end=min(end,prior[0])
+    if policy:
+        if policy.get("tool_review")!="on_demand" or policy.get("generation")!=core.generation(db):
+            return required,None
+        if type(policy["through"])!=int or not 0<policy["through"]<=hi:
+            raise ValueError("历史调阅边界失效，先核对原任务")
+        end=min(end,policy["through"])
+
+    if end<hi:
+        # Later messages belong to an incremental review even on a retry.
+        needed.update(_required(db,end,hi,shown,False))
+    groups={}
+    tools={}
+    removed=set()
+    chars=0
+    # Only machine output qualifies. A flagged dialogue, goal, attachment,
+    # manually marked record or agent relay is never a substitute for a tool.
+    for eid,kind,src,text,size,code,manual in db.execute("""
+            SELECT e.id,e.kind,e.src,substr(e.body,1,50),length(e.body),s.code,
+                   EXISTS(SELECT 1 FROM flagged f WHERE f.eid=e.id)
+            FROM signals s JOIN events e ON e.id=s.eid
+            WHERE e.id<=? AND e.kind IN ('result','event') ORDER BY e.id""",(end,)):
+        if manual:
+            continue
+        if kind=="result":
+            if (eid not in needed or code not in ("risk","change","drop","data","claim")
+                    or text.startswith(("代理间转述（","代理发言记录（"))):
+                continue
+            removed.add(eid)
+            chars+=size
+            group=tools.setdefault(code,dict(count=0,first=eid,last=eid))
+            group.update(count=group["count"]+1,last=eid)
+        elif code=="risk" and size<=50 and re.fullmatch(r"command failed exit=-?[0-9]{1,10}",text):
+            group=groups.setdefault((src,text),dict(src=src,body=text,count=0,first=eid,last=eid))
+            group.update(count=group["count"]+1,last=eid)
+            if eid!=group["first"]:
+                removed.add(eid)
+    if not policy and chars<65000 and len(removed)<128:
+        return (sorted(needed) if end<hi else required),None
+    note=dict(through=end,tool_results_on_demand=tools,command_failures=list(groups.values()),
+              deferred_characters=chars,mandatory=len(needed-removed),
+              scope="旧工具结果按需查。同源相同失败退出码合并计数。全部用户指令与重点对话仍须核对。"
+                    "按证据号查支撑结论的输出，未核实不得据此放行。所有风险索引保留。")
+    return sorted(needed-removed),note
 
 
 def read_style(d):
@@ -190,6 +241,7 @@ def packet(db,d,deep=False,queue=None):
     display_cut=sum(int(x["cut"]) for x in updates)
     v3=attention.ready(db)
     required=_required(db,lo,hi,updates,deep)
+    required,history=_intake_review(db,lo,hi,updates,deep,required)
     if queue is not None:
         queue.extend(required)
     covered=all(not s["issue"] for s in cfg if s["active"]) and not cut_count
@@ -199,7 +251,7 @@ def packet(db,d,deep=False,queue=None):
     unverified=counts.get("redaction",0)+counts.get("attachment",0)
     outstanding=db.execute("""SELECT count(*) FROM attention a JOIN events e ON a.eid=e.id
                              WHERE a.closed IS NULL AND e.kind IN ('redaction','attachment')""").fetchone()[0] if v3 else 0
-    return dict(coverage=dict(source_complete=covered,storage_clipped=cut_count,
+    return dict(coverage=dict(history_review=history,source_complete=covered,storage_clipped=cut_count,
                               unsupported_materials=unverified,unresolved_materials=outstanding,
                               material_complete=covered and not unverified and not outstanding,
                               display_clipped=display_cut,redacted=counts.get("redaction",0),

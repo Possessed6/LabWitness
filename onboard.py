@@ -148,6 +148,98 @@ def matches(row, plan):
             and spec.get("timezone") == plan["timezone"])
 
 
+def _resume_ticket(task,db):
+    """Check the actual last turn. Never treat an incident as a receipt."""
+    nonce=ready(db)
+    sid=core.get(db,"session_id")
+    require(sid and core.get(db,"agent")==ROLE and core.get(db,"task")==task,
+            "原专用会话或任务不符")
+    core.enforce_binding(db)
+    core.unique_session(task,sid)
+    path=idle(sid)
+    require(core.get(db,"baseline")=="0" and not core.get(db,"published"),
+            "首报已经确认，请用 verify 核对原定时")
+    pending=reports.pending(db)
+    if pending and core.get(db,"sealed_"+pending["token"]):
+        return dict(action="inspect_first",task=task,session_id=sid)
+    version=core.generation(db)
+    token=pending["token"] if pending else None
+    raw=core.get(db,"last_incomplete_observation")
+    repair=json.loads(core.get(db,"first_repair","null"))
+    if pending:
+        packet=json.loads(pending["packet"])
+        require(integrity.sha(pending["packet"])==core.get(db,"packet_hash_"+token)
+                and packet["session_id"]==sid and packet["generation"]==version
+                and packet["after"]==0 and packet["task"]==task,"未封稿批次或任务已有变化")
+        anchor=json.loads(core.get(db,"anchor_"+token,"null"))
+        reason="unsealed"
+    elif raw:
+        incident=json.loads(raw)
+        anchor=incident["anchor"]
+        require(incident["after"]==0,"原异常不属于首次接入")
+        if repair and repair.get("incident")==integrity.sha(raw):
+            require(repair["generation"]==version and int(incident["generation"])+1==int(version),
+                    "任务已有变化，禁止重复修复")
+            reason="repaired"
+        else:
+            audit=db.execute("SELECT detail FROM audit WHERE action='incident_prepared' ORDER BY rowid DESC LIMIT 1").fetchone()
+            require(incident["generation"]==version and audit and
+                    json.loads(audit[0])["record_sha256"]==integrity.sha(raw),"异常凭证或任务已有变化")
+            reason="incident"
+    else:
+        rows=list(minimax._records(path,start=0))
+        require(not db.execute("SELECT 1 FROM reports").fetchone() and
+                [r["role"] for r in rows]==["user","assistant"] and
+                rows[0]["turn"]==rows[1]["turn"] and rows[1]["text"]==nonce,
+                "没有唯一的原握手或首报中断记录")
+        anchor=None
+        reason="handshake"
+
+    if reason!="handshake":
+        require(anchor and anchor["session_id"]==sid,"缺少对应专用会话的原生轮次")
+        rows=list(minimax._records(path,start=anchor["request_offset"]))
+        require(rows and all(r["turn"]==anchor["turn"] for r in rows),"已有后续轮次，禁止重复派发")
+        if reason=="unsealed" and len(rows)==1 and rows[0]["role"]=="user":
+            minimax.capture(sid,core.ROOT,ROLE,anchor=anchor)
+        else:
+            _,proof=minimax.final(sid,core.ROOT,anchor,ROLE)
+            require(rows[-1]["message"]==proof["message"],"已有后续轮次")
+            if reason=="repaired":
+                require(proof["message"]==repair["message"],"原异常答复已变")
+    key=integrity.sha(core.dump([sid,rows[-1]["message"]]))
+    require(core.get(db,"resume_dispatch")!=key,"本轮已生成派发指令，请核查原会话，禁止重发")
+    source=reports.sources(db)[0]
+    gap=bool(source["last_gap"] or source["parse_history"]["lines"])
+    require(not gap or reason=="incident","来源尚未恢复，保留原批次")
+    require(not jobs(sid,"科研监测-"+task),"存在同名或关联定时，禁止叠加")
+    return dict(action="plan",sid=sid,version=version,key=key,reason=reason,token=token,gap=gap)
+
+
+def resume_first(task):
+    import sqlite3
+    import first_report
+    with core.connection(task) as (db,_):
+        ticket=_resume_ticket(task,db)
+    if ticket["action"]=="inspect_first":
+        return ticket
+    # Parsing and network I/O never hold the live write lock. A transient
+    # outage is retried by the ordinary cycle in a fresh native turn.
+    with closing(sqlite3.connect("")) as temp:
+        if ticket["gap"]:
+            snapshot=first_report.replay(task,ticket,temp)
+        with core.registry(),core.connection(task,True) as (db,_):
+            require(_resume_ticket(task,db)==ticket,"任务状态或原生轮次已变化")
+            if ticket["gap"]:
+                first_report.install(db,temp,snapshot)
+            core.put(db,"resume_dispatch",ticket["key"])
+            core.log_action(db,"resume_first",reason=ticket["reason"],key=ticket["key"])
+            return dict(action="send_once",task=task,session_id=ticket["sid"],
+                        minutes=core.get(db,"interval"),quiet=core.get(db,"quiet"),
+                        replayed=ticket["gap"],reason=ticket["reason"],
+                        prompt="继续原任务的首次接入。按当前工作区新版 report.md 核对，历史重读后以本轮证据号为准。"+
+                               instruction(task,True))
+
+
 def retryable(db, sid, report, proof):
     task = core.get(db,"task")
     require(core.get(db, "baseline") == "0" and report["published"] is None and
@@ -225,7 +317,7 @@ def main():
     p.add_argument("title")
     p.add_argument("--host", default="")
     p.add_argument("--minutes", type=int, default=60)
-    for op in ("bind","check","verify","retry"):
+    for op in ("bind","check","verify","retry","resume-first"):
         p = sub.add_parser(op)
         p.add_argument("task")
         if op == "bind":
@@ -234,6 +326,9 @@ def main():
             p.add_argument("token")
     args = vars(ap.parse_args())
     op = args.pop("op")
+    if op=="resume-first":
+        print(core.dump(resume_first(**args)))
+        return
     if op == "start":
         from setup_labwitness import configured, validate
         validate(configured())

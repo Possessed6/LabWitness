@@ -506,11 +506,13 @@ def _validate_observation(packet,goal,previous,until,first):
             raise ValueError("目标摘要或正文缺失，保留检查点")
 
 
-def pull(task, src, maximum, version=None):
+def pull(task, src, maximum, version=None, *, store=None, until=None):
+    # A repair may replay a verified prefix to an isolated store. The live
+    # generation, stop and binding checks in guarded() always stay in force.
+    store=connection if store is None else store
     count=total=0
-    until=None
     while True:
-        with connection(task) as (db,_):
+        with store(task) as (db,_):
             if version is None:
                 version=generation(db)
             verify(db, version)
@@ -536,7 +538,7 @@ def pull(task, src, maximum, version=None):
             prepared=[_prepared(kind,body,cut) for _,_,kind,body,cut in packet["rows"]]
             goal_ready=_prepared("goal",goal["text"]) if count==0 and goal.get("text") else None
         until=packet["until"]
-        with connection(task,True) as (db,d):
+        with store(task,True) as (db,d):
             verify(db,version)
             enforce_binding(db)
             current,_=src_cfg(db,src)
