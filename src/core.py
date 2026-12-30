@@ -472,7 +472,7 @@ def _validate_observation(packet,goal,previous,until,first):
             or (packet["partial"] and end==size) or (packet["more"] and end==old)
             or not re.fullmatch(r"full2:[0-9a-f]{64}",str(packet.get("anchor","")))
             or (old==end and old and packet["anchor"]!=previous["anchor"])
-            or not re.fullmatch(r"(?:(?:event_msg|response_item):[0-9a-f]{64})?",str(packet.get("mirror","")))
+            or not re.fullmatch(r"(?:(?:event_msg|response_item|completed):[0-9a-f]{64})?",str(packet.get("mirror","")))
             or not isinstance(packet.get("turn_hint"),str)
             or not re.fullmatch(r"(?:[0-9a-f]{64}:(?:[0-9a-f]{64})?|:[0-9a-f]{64})?",packet["turn_hint"])
             or packet["completion_echoes"]>packet["inspected"]-packet["filtered"]-packet["paired"]):

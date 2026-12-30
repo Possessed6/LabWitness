@@ -8,22 +8,19 @@ LabWitness 在 **MiniMax Code 本地项目**中工作。它读取指定的 Codex
 
 > **合成示例**　上次乙点缺测，这次执行方报出 12.8 m/s。目标是 12.0 m/s，偏差 0.8 m/s，超过逐点限值 0.5 m/s。执行方改用两点平均偏差，刚好达到 0.5 m/s。这个改法会掩盖乙点超限。现有记录只有执行方声称已获同意，建议按原标准保留未通过结论。
 
-## 新电脑第一次用
+## 一句话安装
 
-建议 Windows 10/11、Python 3.11 以上、Git 和能创建本地角色与原生定时的 MiniMax Code。先打开一次 MiniMax 本地任务，再在 PowerShell 中运行以下命令。
+在 **MiniMax Code 本地普通任务**里直接发送下面这句。新电脑也适用。
 
-```powershell
-git clone https://github.com/Possessed6/LabWitness.git
-Set-Location LabWitness
-python -m pip install -r requirements.txt
-python -B setup_labwitness.py
-```
+> 帮我安装并配置好 https://github.com/Possessed6/LabWitness
 
-只做文字监测可以跳过 Pillow 安装。若数据目录未识别，按[安装说明](docs/SETUP.md#数据目录)指定。用 MiniMax Code 把克隆下来的 **LabWitness 根目录**添加为本地项目，在普通对话发送下面的一次性配置请求。
+**给负责安装的 MiniMax Code**　请立即阅读 [INSTALL.md](INSTALL.md) 并代用户按顺序执行下载、初始化、原生角色配置和隔离自测。若当前页面无法打开相对链接，读取 [安装指南原文](https://raw.githubusercontent.com/Possessed6/LabWitness/main/INSTALL.md)。只请求真正缺少的权限或信息，避免让用户逐条运行命令。不要启动真实监测。
 
-> 请按 docs/SETUP.md 核对本机初始化结果，用 MiniMax 原生角色管理从 .local/research-monitor-v3/agent.md 创建或核对科研监测员角色，确认当前项目能使用 research-monitor 技能。不要覆盖其他工作区的角色，不接入来源，不建定时，不改权限。
+默认安装至用户主目录下的 LabWitness。客户端可能要求批准本地操作。若它没有创建项目的能力，最后需要将安装目录添加为本地项目。环境或同名角色冲突时会停下说明原因。[手工安装与换机](docs/SETUP.md) 提供排查步骤。
 
-初始配置只需做一次。**日常使用只发一句**，标题换成你自己的完整对话名。
+## 日常使用
+
+在 LabWitness 项目新建普通对话，标题换成你自己的完整对话名。
 
 > 帮我监测 Codex 中的「传感器标定」对话。
 
@@ -48,6 +45,7 @@ python -B setup_labwitness.py
 
 | 位置 | 用途 |
 | --- | --- |
+| [install.py](install.py) | 新电脑安装与自测入口 |
 | [setup_labwitness.py](setup_labwitness.py) | 检查本机布局并生成独立的角色文件 |
 | [onboard.py](onboard.py) | 精确匹配、去重、绑定、首报与定时核验 |
 | [monitor.py](monitor.py) 和 [src/](src/) | 采集、增量、证据、回执、查询与绘图 |

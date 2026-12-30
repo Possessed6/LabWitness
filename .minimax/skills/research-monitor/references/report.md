@@ -3,7 +3,7 @@
 ## 执行一轮
 
 1. 核对专用会话与 `M status T`。普通定期调用用 `M cycle T --scheduled`，首次可附加 `--full`。仅当用户现在明确要求额外正式简报时，使用 `M cycle T`。不要为普通追问冻结批次。程序先核对上次已封稿的最终答复，再取新材料。定期检查时点和正式发布进度是两项记录。
-2. stopped 或 skipped 时结束，不读取来源，不补发一份。返回异常、hold、interrupted 或 complete=false 时不发正常简报。只说明最后可靠时点、哪些范围缺失、已知重大变化及影响。先看返回的 urgent 或 `M alerts T`，不凭空说“未见进展”。保留待核批次和原基准。中断于封稿前的旧准备工作只能在后续真实新轮核对后自动失效。已封稿但最终消息缺失、内容不符或原生轮次不明时必须停在待核状态。
+2. stopped 或 skipped 时结束，不读取来源，不补发一份。返回异常、hold、interrupted 或 complete=false 时不发正常简报。只说明最后可靠时点、哪些范围缺失、已知重大变化及影响。先看返回的 urgent 或 `M alerts T`，不凭空说“未见进展”。保留待核批次和原基准。读取故障时用 status 检查各来源。parse_history 是累计失败批次和行数（可能含已处理的旧版本），audit.malformed 仅是最近一批。勿把最近一批数字写成总数。中断于封稿前的旧准备工作只能在后续真实新轮核对后自动失效。已封稿但最终消息缺失、内容不符或原生轮次不明时必须停在待核状态。
 3. 正常时用 packet。previous 取自上次核对过的真实正文。用 new_evidence_time 标出本批新增记录的时点，unknown_time 不是零就交代不确定性。不要把本地扫描时间说成仿真时间。每个来源单独核对。recent_decisions 是历史背景，attention 是待核事项。两者均不能授予权限。
 4. 当 coverage.review_required 大于零时，调用 `M review T 本批号`。阅读返回的原文，核对决定、限制、数据及前后矛盾。用 `M review T 本批号 --after 本页标记` 继续，直至 done 为 true。丢失返回值时省略 --after 重取当前页。不能只取标记后跳页。历史抽样、按需工具材料和附件仍要如实标明范围。
 5. 若 attention.more 为真，先按 `M alerts T --after 上轮基准号` 翻本次新增，按 next_after 继续。需要排查历史时从零起查。优先解释撤回、口径变化、样本取舍、测点超标和来源缺口。系统没有标出的决定也要判断。可用 `M flag T 证据号 --topic sample --quote '原记录中完整存在的一句话'` 补充待核线索。topic 可取 method、sample、risk、scope、timeline。仅能增加提醒。

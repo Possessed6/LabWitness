@@ -4,7 +4,15 @@
 
 LabWitness helps researchers follow long-running Codex and Claude Code sessions. It explains what changed since the last verified report, flags decisions that may affect a conclusion, and distinguishes an agent's claim of approval from evidence of approval. Reports and follow-up questions live in a dedicated MiniMax Code conversation. The bundled role and reporting conventions are in Chinese.
 
-## Getting started
+## Install from a single request
+
+In a local MiniMax Code task, send this message.
+
+> Please install and configure https://github.com/Possessed6/LabWitness
+
+**For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
+
+## Manual setup
 
 Use Windows, Python 3.11 or newer and MiniMax Code with local roles, session management and scheduling. Open a local task once so the client has initialized its data. In PowerShell run
 

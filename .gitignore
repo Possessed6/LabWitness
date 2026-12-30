@@ -9,6 +9,8 @@
 !/monitor.py
 !/onboard.py
 !/setup_labwitness.py
+!/install.py
+!/INSTALL.md
 !/src/
 /src/*
 !/src/*.py

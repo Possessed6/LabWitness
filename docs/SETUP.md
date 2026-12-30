@@ -1,5 +1,7 @@
 # 新电脑安装与迁移
 
+推荐直接在 MiniMax Code 普通本地任务发送“帮我安装并配置好 https://github.com/Possessed6/LabWitness”。[安装指南](../INSTALL.md) 由客户端执行。以下为手工备用步骤。
+
 ## 1. 准备环境
 
 以 Windows 本地项目为基准。请使用能运行 Python 的普通账户，确保这个账户也能使用 MiniMax Code。安装 Git、Python 3.11+、MiniMax Code，打开一个普通本地任务。需要监测的 Codex、Claude Code 或 IDE 插件应有可读取的本地记录。MiniMax Code 需能使用项目技能、原生角色、会话管理、定时和本地命令。

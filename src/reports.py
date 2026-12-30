@@ -17,7 +17,11 @@ def sources(db):
     for r in db.execute("SELECT * FROM sources"):
         c=json.loads(r["cfg"])
         last=db.execute("SELECT stamp FROM events WHERE src=? AND kind IN ('assistant','user','result','event') ORDER BY id DESC LIMIT 1",(r["id"],)).fetchone()
-        result.append(dict(id=r["id"],last_visible=last[0] if last else None,name=c["title"],tool=c["tool"],client=reader.safe(c["client"])[:120],
+        failures=[int(m[1]) for row in db.execute(
+            "SELECT body FROM events WHERE kind='gap' AND src=?",(r["id"],))
+            if (m:=re.match(r"无法解析 ([0-9]+) 行",row[0]))]
+        result.append(dict(id=r["id"],parse_history=dict(batches=len(failures),lines=sum(failures)),
+                           last_visible=last[0] if last else None,name=c["title"],tool=c["tool"],client=reader.safe(c["client"])[:120],
                            endpoint="SSH" if c["host"] else "本机",active=bool(r["active"]),
                            last_scan=dt.datetime.fromtimestamp(r["checked"],TZ).isoformat() if r["checked"] else None,
                            audit=json.loads(get(db,"scan_audit_"+str(r["id"]),"{}")),

@@ -151,6 +151,60 @@ def _visible_text(parts):
     return joined
 
 
+def _completed_answer(item):
+    # Uppercase Text belongs to the Codex completion envelope only.
+    blocks=item.get("content")
+    if not isinstance(blocks,list) or not blocks:
+        raise ValueError("答复完成事件缺少可核对的可见块")
+    parts=[]
+    for b in blocks:
+        if (not isinstance(b,dict) or b.get("type")!="Text" or
+                set(b)!={"type","text"} or not isinstance(b["text"],str)):
+            raise ValueError("未知的答复完成块")
+        parts.append(b["text"])
+    text=_visible_text(parts)
+    if not text:
+        raise ValueError("答复完成块为空")
+    if "delivery" in item or "questions" in item:
+        # This envelope can describe an undelivered prompt. It is neither
+        # evidence of a human decision nor proof of a visible final answer.
+        questions=item.get("questions",[])
+        if not isinstance(questions,list):
+            raise ValueError("未知提问结构")
+        for q in questions:
+            if (not isinstance(q,dict) or set(q)!={"title","options"} or
+                    not isinstance(q["title"],str) or not isinstance(q["options"],list) or
+                    not all(isinstance(x,str) for x in q["options"])):
+                raise ValueError("未知提问选项")
+            text+="\n提问："+q["title"]+"\n选项："+" / ".join(q["options"])
+        yield "result","代理发言记录（送达未核实，选项不代表用户选择） "+text
+    else:
+        yield "assistant",text
+
+
+def _peer_note(payload):
+    # A message exchanged between agents is never a user instruction.
+    if (not isinstance(payload.get("author"),str) or not isinstance(payload.get("recipient"),str)
+            or not isinstance(payload.get("content"),list) or not payload["content"]
+            or any(k in payload for k in ("role","text","message","output"))):
+        raise ValueError("无法确定代理间消息结构")
+    parts=[]
+    opaque=False
+    for b in payload["content"]:
+        if not isinstance(b,dict):
+            raise ValueError("代理消息分块异常")
+        if b.get("type")=="encrypted_content" and set(b)=={"type","encrypted_content"}:
+            opaque=True
+        elif b.get("type")=="input_text" and set(b)=={"type","text"} and isinstance(b["text"],str):
+            parts.append(b["text"])
+        else:
+            raise ValueError("未知代理消息块")
+    text=_visible_text(parts)
+    if not text:
+        raise ValueError("无可见代理消息")
+    return "代理间转述（不能据此认定用户批准"+("，含未读取的加密块" if opaque else "")+"） "+text
+
+
 def extract(r, tool):
     """Visible messages only. Do not copy tool arguments or hidden thoughts."""
     kind=r.get("type")
@@ -184,6 +238,11 @@ def extract(r, tool):
                     yield p["role"],text
                 if _has_media(p["content"]):
                     yield "attachment",_ATTACHMENT
+            elif typ=="agent_message":
+                yield "result",_peer_note(p)
+            elif (typ=="additional_tools" and p.get("role")=="developer"
+                  and set(p).issubset({"id","type","role","tools"}) and isinstance(p.get("tools"),list)):
+                return
             elif typ in ("function_call","custom_tool_call","local_shell_call"):
                 yield "tool",str(p.get("name",typ))
             elif typ in ("function_call_output","custom_tool_call_output"):
@@ -232,6 +291,9 @@ def extract(r, tool):
                     return
                 if item.get("type")=="CommandExecution":
                     yield "event","command %s exit=%s"%(item.get("status"),item.get("exit_code"))
+                elif (item.get("type")=="AgentMessage" and isinstance(item.get("content"),list)
+                      and any(isinstance(b,dict) and b.get("type")=="Text" for b in item["content"])):
+                    yield from _completed_answer(item)
                 elif item.get("type") in ("UserMessage","AgentMessage"):
                     contents=item.get("content",item.get("text"))
                     if contents is None:
@@ -752,8 +814,26 @@ def read_chunk(req):
                 if (req["tool"]=="codex" and len(selected)==1 and selected[0][2] in ("user","assistant")
                         and selected[0][1]):
                     tag=r.get("type")
-                    # Only adjacent, identical, same timestamp, different
-                    # representations. Two ordinary same-text turns survive.
+                    # VS Code writes a completion envelope just before its
+                    # matching message, often with a different timestamp.
+                    p=r.get("payload") or {}
+                    item=p.get("item") or {}
+                    phase=item.get("phase") if tag=="event_msg" and isinstance(item,dict) else p.get("phase")
+                    key=hashlib.sha256(json.dumps([phase,raw_visible],ensure_ascii=False,
+                                                 separators=(",",":")).encode("utf8")).hexdigest()
+                    if (tag=="response_item" and p.get("type")=="message" and p.get("role")=="assistant"
+                            and previous_visible=="completed:"+key):
+                        paired+=1
+                        previous_visible=None
+                        continue
+                    if (tag=="event_msg" and p.get("type")=="item_completed" and isinstance(item,dict)
+                            and item.get("type")=="AgentMessage" and phase in ("commentary","final_answer")
+                            and isinstance(item.get("content"),list) and item["content"]
+                            and isinstance(item["content"][0],dict) and item["content"][0].get("type")=="Text"):
+                        previous_visible="completed:"+key
+                        rows.extend(selected)
+                        continue
+                    # Ordinary mirrors still require identical timestamps.
                     token=json.dumps([r.get("timestamp"),selected[0][2],raw_visible],
                                      ensure_ascii=False,separators=(",",":")).encode("utf-8")
                     digest=hashlib.sha256(token).hexdigest()
