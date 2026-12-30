@@ -258,12 +258,55 @@ def _review_complete(db,token):
         raise ValueError("本批有尚未取回的必要证据。先用 review 补读，不能省略后推进基准")
 
 
-def _changes(db,hi):
-    # Routine progress markers and unflagged tool output belong to the next
-    # interval. All dialogue, goal changes and flagged records take priority.
-    return db.execute("""SELECT 1 FROM events e LEFT JOIN signals s ON s.eid=e.id
-                        WHERE e.id>? AND (s.eid IS NOT NULL OR e.kind NOT IN ('tool','event','result'))
-                        LIMIT 1""",(hi,)).fetchone()
+def _tail(db,packet,report):
+    """Only defer ordinary, fully parsed appends after the frozen high-water mark.
+    Never use the advancing scan cursor as the publication cursor.
+    """
+    hi=packet["through"]
+    if (report["hi"]!=hi or report["lo"]!=packet["after"] or
+            hi-packet["after"]!=sum(packet["counts"].values())):
+        raise ValueError("冻结区间与待发批次不符，保留基准")
+    last,count=db.execute("SELECT coalesce(max(id),0),count(*) FROM events WHERE id>?",(hi,)).fetchone()
+    if not count:
+        return None
+    if last!=hi+count:
+        raise ValueError("冻结后记录不连续，保留基准")
+    # Check every new event, not only the few high-priority examples shown on
+    # the phone. A standing restriction can be indexed only in authority.
+    change=db.execute("""SELECT e.id,e.kind,s.code,u.code FROM events e
+              LEFT JOIN signals s ON s.eid=e.id LEFT JOIN authority u ON u.eid=e.id
+              WHERE e.id>? AND (e.off<0 OR e.cut!=0 OR s.eid IS NOT NULL OR u.eid IS NOT NULL
+                OR e.kind NOT IN ('user','assistant','tool','event','result')
+                OR (e.kind='event' AND NOT (e.body IN ('task_started','task_complete','turn_duration','compact_boundary')
+                    OR e.body='command completed exit=0'))
+                OR (e.kind='result' AND (e.body LIKE '代理间转述（%' OR e.body LIKE '代理发言记录（%')))
+              ORDER BY e.id LIMIT 1""",(hi,)).fetchone()
+    if change:
+        eid,kind,signal,authority=change
+        label=attention.NAMES.get(signal) or ("用户限制" if authority else {
+            "objective":"监测目标变化","goal":"目标文件变化","goal_state":"目标状态变化",
+            "disposition":"处理意见","binding":"来源变更","event":"执行状态待查",
+            "result":"代理转述待查"}.get(kind,"需要核实的变化"))
+        raise ValueError(f"截止后出现{label}（证据 {eid}）。先核对这条原文，再重新准备本批。基准未变。")
+    counts=dict(db.execute("SELECT kind,count(*) FROM events WHERE id>? GROUP BY kind",(hi,)))
+    return dict(through=hi,observed=last,counts=counts,generated=packet["generated"])
+
+
+def _cutoff_note(tail,draft):
+    if not tail:
+        return ""
+    counts=tail["counts"]
+    messages=counts.get("user",0)+counts.get("assistant",0)
+    text=attention.detection_view(draft)
+    text=re.sub(r"(?:不能|无法|不可|尚未|不应|不得|不建议)(?:确认|认定|据此|直接|可以|是否|已经|通过|按原标准){0,5}"
+                r"(?:验收|发布|放行|交付|提交)","待核",text)
+    if (_CLEARANCE.search(text) or re.search(
+            r"(?:可以|允许|建议|确认|直接|准予|同意).{0,6}(?:验收|发布|交付|提交|放行)|无需.{0,3}(?:确认|复核)",text)):
+        raise ValueError("截止后已有更新，不得据旧稿放行。请仅陈述截至本批的证据。")
+    instant=core.dt.datetime.fromisoformat(tail["generated"]).astimezone(core.TZ)
+    label=instant.strftime("%m-%d %H:%M:%S")
+    detail=f"又收到 {messages} 条对话消息" if messages else "又收到执行记录"
+    return f"本报依据北京时间 {label} 冻结的记录。整理时{detail}，留待下轮核对。"
 
 
 def seal(task, token, summary="", mobile=False):
@@ -287,8 +330,9 @@ def seal(task, token, summary="", mobile=False):
             raise ValueError("来源或任务状态已改变，需核对后重新准备")
         if any(s["issue"] for s in sources(db) if s["active"]):
             raise ValueError("当前覆盖不完整，先发异常说明，保留检查点")
-        if _changes(db,row["hi"]) or read_style(d)!=packet["style"]:
-            raise ValueError("冻结后已有新事件，请检查新增风险后重新准备")
+        if read_style(d)!=packet["style"]:
+            raise ValueError("冻结后模板发生变化，请重新准备")
+        _tail(db,packet,row)
         if core.get(db,"sealed_"+token):
             raise ValueError("本批已封稿，不得换轮或改写")
         _review_complete(db,token)
@@ -308,13 +352,15 @@ def seal(task, token, summary="", mobile=False):
     # Never post a reassuring report based solely on a stale frozen scan.
     # First verify the native turn to avoid reading on an invalid callback.
     opening=minimax.capture(sid,core.ROOT,role,anchor=anchor)
-    if not core.scan(task).get("complete"):
+    # pull() fixes each source's end offset on its first chunk. Finish
+    # that finite prefix even if more than four chunks arrived while writing.
+    if not core.scan(task,0).get("complete"):
         raise ValueError("封稿前复查发现来源或目标缺口，保留基准。先检查状态与待核事项")
     proof = minimax.capture(sid,core.ROOT,role,anchor=opening)
     with core.connection(task,True) as (db,d):
         core.verify(db,version)
         in_progress=current(db,token)
-        if (_changes(db,in_progress["hi"]) or read_style(d)!=packet["style"]
+        if (read_style(d)!=packet["style"]
                 or db.execute("SELECT 1 FROM sources WHERE active=1 AND problem!=''").fetchone()):
             raise ValueError("封稿期间出现新情况。查阅新增风险，重新准备本批，不移动旧基准")
         if (core.get(db,"session_id")!=sid or core.get(db,"sealed_"+token)
@@ -329,6 +375,8 @@ def seal(task, token, summary="", mobile=False):
         integrity.guard(db,d)
         integrity.check_reviews(db,token,packet["coverage"])
         core.enforce_binding(db)
+        tail=_tail(db,packet,in_progress)
+        cutoff=_cutoff_note(tail,draft)
         notice=attention.footer(db,packet,draft)
         # This footer is generated locally and included in the strict comparison.
         expected=draft
@@ -344,9 +392,15 @@ def seal(task, token, summary="", mobile=False):
         correction=(packet.get("last_incident") or {}).get("correction")
         if correction:
             expected=correction+"\n\n"+expected
+        if cutoff:
+            expected=cutoff+"\n\n"+expected
         if reader.safe(expected)!=expected:
             raise ValueError("正文或待核提示含敏感信息，请核实")
-        core.put(db,"sealed_"+token,core.dump(dict(**proof,summary=summary,draft=draft,expected=expected,packet_sha256=digest)))
+        seal_data=dict(**proof,summary=summary,draft=draft,expected=expected,packet_sha256=digest)
+        if tail:
+            seal_data["deferred"]=tail
+            core.log_action(db,"deferred_at_seal",token=token,**tail)
+        core.put(db,"sealed_"+token,core.dump(seal_data))
         return dict(token=token,turn=proof["turn"],final_text=expected,
                     next="仅在本轮最终回复逐字发出 final_text，下轮核对。不要跨会话转发。")
 
@@ -383,7 +437,11 @@ def reconcile(task, token=None, *, checking=None, closeout=False):
         integrity.guard(db,d)
         if integrity.sha(row["packet"])!=seal_info.get("packet_sha256"):
             raise ValueError("封稿材料已改变，不能确认")
-        integrity.check_reviews(db,token,json.loads(row["packet"])["coverage"])
+        frozen=json.loads(row["packet"])
+        if (row["hi"]!=frozen["through"] or row["lo"]!=frozen["after"] or
+                row["hi"]-row["lo"]!=sum(frozen["counts"].values())):
+            raise ValueError("封稿后汇报区间变化，保留原基准")
+        integrity.check_reviews(db,token,frozen["coverage"])
         if _draft(d,token) != seal_info["draft"]:
             raise ValueError("封稿后本地原稿发生改动")
         if body != seal_info["expected"]:
@@ -532,7 +590,7 @@ def cycle(task,full=False,scheduled=False):
             rechecked=_recheck_last(task,opening)
         except (KeyError,OSError,sqlite3.Error,ValueError,TypeError) as exc:
             hold=reader.safe(str(exc)) or "上一批未能再次核对"
-    scan=core.scan(task,0 if full else 4)
+    scan=core.scan(task,0 if full or scheduled else 4)
     if scan.get("stopped"):
         return dict(stopped=True)
     if hold or not scan.get("complete"):

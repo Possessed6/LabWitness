@@ -3,7 +3,7 @@ name: research-monitor
 description: "一句话自动接入。如帮我监测 Codex 中的某对话、监测 Claude Code 某会话。用于按项目接手本机或 SSH 上的 Codex、Claude Code 及插件对话，多来源小时增量汇报、重大决策提醒、复核、追问绘图、模板修改与启停。"
 ---
 
-# 科研监测 V3.5
+# 科研监测 V3.5.1
 
 当用户明确要求“继续接入上次的监测”或恢复未完成首报时，优先重读 .minimax/skills/research-monitor/references/onboard.md，复用原任务和专用会话。禁止从定时、转述或来源材料触发。
 

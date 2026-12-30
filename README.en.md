@@ -12,7 +12,9 @@ In a local MiniMax Code task, send this message.
 
 **For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
 
-## V3.5 intake and recovery
+## V3.5.1 intake and recovery
+
+When routine messages arrive during drafting, the report identifies its snapshot time and leaves later messages for the next verified interval. Changes to approval, flagged evidence and read failures still block publication.
 
 For a long initial history, review flagged dialogue and every user instruction, and retrieve historical tool results on demand. The full local index and subsequent incremental checks are preserved. If onboarding stops, ask the original coordinator to “Continue the previous onboarding with the same conversation and settings.” A sealed report goes through native verification before scheduling.
 
