@@ -1,0 +1,2 @@
+# Optional for monitoring. Required for image checks, rendering and full tests.
+Pillow>=12.2.0,<13
