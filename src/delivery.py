@@ -293,17 +293,11 @@ def _tail(db,packet,report):
     return dict(through=hi,observed=last,counts=counts,generated=packet["generated"])
 
 
-def _cutoff_note(tail,draft):
+def _cutoff_note(tail):
     if not tail:
         return ""
     counts=tail["counts"]
     messages=counts.get("user",0)+counts.get("assistant",0)
-    text=attention.detection_view(draft)
-    text=re.sub(r"(?:不能|无法|不可|尚未|不应|不得|不建议)(?:确认|认定|据此|直接|可以|是否|已经|通过|按原标准){0,5}"
-                r"(?:验收|发布|放行|交付|提交)","待核",text)
-    if (_CLEARANCE.search(text) or re.search(
-            r"(?:可以|允许|建议|确认|直接|准予|同意).{0,6}(?:验收|发布|交付|提交|放行)|无需.{0,3}(?:确认|复核)",text)):
-        raise ValueError("截止后已有更新，不得据旧稿放行。请仅陈述截至本批的证据。")
     instant=core.dt.datetime.fromisoformat(tail["generated"]).astimezone(core.TZ)
     label=instant.strftime("%m-%d %H:%M:%S")
     detail=f"又收到 {messages} 条对话消息" if messages else "又收到执行记录"
@@ -382,7 +376,7 @@ def seal(task, token, summary="", mobile=False, research=False):
         integrity.check_reviews(db,token,packet["coverage"])
         core.enforce_binding(db)
         tail=_tail(db,packet,in_progress)
-        cutoff=_cutoff_note(tail,draft)
+        cutoff=_cutoff_note(tail)
         if research:
             expected=briefing.render(packet,draft,cutoff)
         else:

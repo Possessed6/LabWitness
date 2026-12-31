@@ -12,6 +12,10 @@ In a local MiniMax Code task, send this message.
 
 **For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
 
+## V3.6.2 Cutoff deferral and readable briefs
+
+Ordinary messages and records appended after the freeze cutoff are stamped with the cutoff time and left for the next round, instead of rejecting the draft because it contains words like "publish", "release" or "accept". Withdrawals, source restrictions and incomplete records still block sealing. The default brief template targets readers who understand physics and basic simulation concepts (grids, time steps, boundary conditions, convergence) but not solver algorithms or code: explain physical changes and causes first, avoid long lists of paired decimals, and translate algorithm or code details into physical consequences. Existing user-defined templates are preserved.
+
 ## V3.6.1 scheduled request verification
 
 Scheduled intake jobs now match the exact request against the native run, turn ingress and displayed message. Only recognized, non-interactive notices may coexist with that request. Duplicate instructions, altered text and unknown formats still block publication. Existing receipts and explicit scoped replies keep their prior checks.

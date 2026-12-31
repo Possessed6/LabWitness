@@ -137,8 +137,12 @@ class Snapshot(Lab):
     def test_cannot_release_on_a_stale_draft(self):
         p=self.begin("可以按新方案验收。")
         self.append("新一轮计算已完成。")
-        with self.assertRaises(ValueError):
-            self.call("seal",p["token"])
+        body=self.call("seal",p["token"])["final_text"]
+        self.assertIn("留待下轮",body)
+        self.assertEqual(self.call("status")["baseline"],0)
+        self.mm.end(body)
+        self.assertEqual(delivery.reconcile(self.task)["through"],p["through"])
+        self.assertEqual(self.begin()["counts"].get("assistant"),1)
 
     def test_receipt_does_not_ack_a_modified_upper_bound(self):
         p=self.begin()
