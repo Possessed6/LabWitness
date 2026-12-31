@@ -405,7 +405,7 @@ def seal(task, token, summary="", mobile=False, research=False):
             core.log_action(db,"deferred_at_seal",token=token,**tail)
         core.put(db,"sealed_"+token,core.dump(seal_data))
         return dict(token=token,turn=proof["turn"],final_text=expected,
-                    next="仅在本轮最终回复逐字发出 final_text，下轮核对。不要跨会话转发。")
+                    next="仅在本轮最终回复把 final_text 一字不差地作为全部内容发出：不换同义词、不润色句子、不加前言或结尾附注。改动任何字下一轮都不会确认。")
 
 
 def reconcile(task, token=None, *, checking=None, closeout=False):
@@ -514,6 +514,55 @@ def _retire_unsealed(task,token,now):
         return True
 
 
+def _retire_mismatched(task,token,now):
+    """Archive a periodic batch whose sealed turn finished with different text,
+    only when a strictly later independent native turn is active.
+    Baseline never moves and unverified text is never confirmed. First reports
+    and changed-generation or still-active turns keep the hold for review."""
+    if not now:
+        return False
+    with core.connection(task) as (db,d):
+        row=current(db,token)
+        if not core.get(db,"published"):
+            return False
+        version=core.generation(db)
+        packet=json.loads(row["packet"])
+        if packet.get("generation")!=version or row["lo"]!=int(core.get(db,"baseline")):
+            return False
+        raw=core.get(db,"sealed_"+token)
+        if not raw:
+            return False
+        seal_info=json.loads(raw)
+        sid=core.get(db,"session_id")
+        role=core.get(db,"agent")
+    body,proof=minimax.final(sid,core.ROOT,integrity.proof_fields(seal_info),role)
+    if body==seal_info["expected"]:
+        return False
+    if (now["session_id"]!=seal_info["session_id"] or now["turn"]==seal_info["turn"]
+            or (seal_info.get("identity") and now.get("identity")!=seal_info["identity"])
+            or now["request_id"] in (proof["message"],seal_info["request_id"])
+            or now["request_offset"]<=seal_info["request_offset"]
+            or now["request_ms"]<proof["timestamp_ms"]):
+        return False
+    with core.connection(task,True) as (db,d):
+        core.verify(db,version)
+        core.enforce_binding(db)
+        integrity.guard(db,d)
+        row=current(db,token)
+        if (core.get(db,"sealed_"+token)!=raw or row["lo"]!=int(core.get(db,"baseline"))
+                or db.execute("SELECT 1 FROM delivered WHERE session=? AND (turn=? OR message=?)",
+                              (sid,seal_info["turn"],proof["message"])).fetchone()):
+            return False
+        db.execute("UPDATE reports SET cancelled=1 WHERE token=?",(token,))
+        db.execute("DELETE FROM review_pages WHERE token=?",(token,))
+        core.put(db,"rejected_"+token,core.dump(dict(body=body,proof=proof,seal_expected=seal_info["expected"],
+                                                   retired_in_turn=now["turn"])))
+        core.log_action(db,"retired_mismatched",token=token,actual=proof["sha256"],
+                        expected=integrity.sha(seal_info["expected"]),checking_turn=now["turn"],
+                        baseline=int(core.get(db,"baseline")))
+        return True
+
+
 def _recheck_last(task,opening):
     """A previous invocation could have committed the receipt and then died
     before sealing its own report. Independently reread that receipt once on
@@ -583,6 +632,7 @@ def cycle(task,full=False,scheduled=False):
             return dict(skipped=True,timing=timing)
     confirmed=hold=None
     retired=False
+    retired_mismatch=False
     if state["pending"]:
         try:
             if not state["sealed"]:
@@ -590,7 +640,13 @@ def cycle(task,full=False,scheduled=False):
             if not retired:
                 confirmed=reconcile(task,state["pending"],checking=opening if scheduled else None)
         except (OSError,sqlite3.Error,ValueError) as exc:
-            hold=reader.safe(str(exc))
+            if not retired and state["sealed"]:
+                try:
+                    retired_mismatch=_retire_mismatched(task,state["pending"],opening)
+                except (OSError,sqlite3.Error,ValueError):
+                    retired_mismatch=False
+            if not retired and not retired_mismatch:
+                hold=reader.safe(str(exc))
     rechecked=None
     if scheduled and not hold and not confirmed:
         try:
@@ -616,4 +672,4 @@ def cycle(task,full=False,scheduled=False):
     if packet.get("existing_pending"):
         return dict(complete=False,hold="已有待发批次，请勿并发重发",urgent=alerts(task))
     return dict(complete=True,confirmed=confirmed,rechecked=rechecked,retired_unsealed=retired,
-                urgent_count=packet["attention"]["new_count"],packet=packet)
+                retired_mismatched=retired_mismatch,urgent_count=packet["attention"]["new_count"],packet=packet)

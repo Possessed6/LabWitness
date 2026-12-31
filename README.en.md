@@ -12,6 +12,10 @@ In a local MiniMax Code task, send this message.
 
 **For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
 
+## V3.6.3 Automatic recovery from mismatched final replies
+
+When the model paraphrases or appends wording to a sealed reply instead of copying it verbatim, older versions block every subsequent cycle on that batch indefinitely. Once periodic reporting has an already confirmed baseline, V3.6.3 verifies that the sealed turn finished with a different unique final answer and that a strictly later independent turn is active, archives both the expected and actual full texts locally, cancels the unconfirmed batch without moving the baseline, and proceeds with a fresh report covering the entire interval from the last confirmed baseline. Missing final replies, unverified request provenance, generation changes after stop/resume and unconfirmed first reports keep their existing checks.
+
 ## V3.6.2 Cutoff deferral and readable briefs
 
 Ordinary messages and records appended after the freeze cutoff are stamped with the cutoff time and left for the next round, instead of rejecting the draft because it contains words like "publish", "release" or "accept". Withdrawals, source restrictions and incomplete records still block sealing. The default brief template targets readers who understand physics and basic simulation concepts (grids, time steps, boundary conditions, convergence) but not solver algorithms or code: explain physical changes and causes first, avoid long lists of paired decimals, and translate algorithm or code details into physical consequences. Existing user-defined templates are preserved.
