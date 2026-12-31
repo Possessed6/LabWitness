@@ -85,16 +85,22 @@ SSH 需要本机 OpenSSH 客户端，已核对的主机密钥，可免交互登�
 
 排查时可以用 `python -B monitor.py status 任务号` 查看 parse_history 和 issue。若是上次派发结果不明，先核对原会话有没有产生新轮次，切勿手工重发、修改数据库或清除回执。旧解析器留下的缺口仅在新版能完整识别同一段历史时可恢复。升级本身不会启动采集或定时。
 
-## 7. V3.6 原地更新与续接
+## 7. V3.6.1 原地更新与续接
 
 在原普通接入会话发出请求即可。
 
-> 请把当前 LabWitness 原地升级到 https://github.com/Possessed6/LabWitness 的 v3.6.0，保留原配置、监测对话和任务。按新版接入规范继续刚才中断的首报，核验成功后建立并核对原计划定时。
+> 请把当前 LabWitness 原地升级到 https://github.com/Possessed6/LabWitness 的 v3.6.1，保留原配置、监测对话和任务。检查原会话、原定时与待核状态，不手动投递，不重建任务。
 
 负责升级的 MiniMax Code 请按以下步骤操作。
 
 1. 确认当前已有安装和工作区，先核实没有正在执行的本地汇报或将要触发的任务。保留 .local、projects、management、用户模板、角色、会话和原生定时。升级过程中不读被监测的工程文件，不上传任何本地数据。
-2. Git 安装先确认 origin 对应 Possessed6/LabWitness，工作树无未提交的程序修改，记录当前提交。在原目录执行 `git fetch origin tag v3.6.0`，再执行 `git merge --ff-only v3.6.0`。遇到版本分叉、私有修改或更高版本时不覆盖、不降级。
+2. Git 安装先确认 origin 对应 Possessed6/LabWitness，工作树无未提交的程序修改，记录当前提交。在原目录执行 `git fetch origin tag v3.6.1`，再执行 `git merge --ff-only v3.6.1`。遇到版本分叉、私有修改或更高版本时不覆盖、不降级。
 3. ZIP 安装先确认原版本，在独立临时目录比较官方旧版和新版。仅备份、更新与旧版一致的程序、技能、测试和公开文档，新增文件不得与本机文件冲突。原版不明、程序被定制或目录不同则保留现场。禁止替换整个项目。
-4. 在原工作区执行 `python -B install.py --check` 和 `python -B -m unittest discover -s tests -p test_v36.py`。旧会话、旧回执、定时提示词和模板文件不改。新一轮自动按新版规范校核，原生提示若仍写短稿也以本轮规范为准。若客户端缓存技能，重新读取 SKILL.md 及 references/report.md。测试失败保留现场。
+4. 在原工作区执行 `python -B install.py --check` 和 `python -B -m unittest discover -s tests -p test_v361.py`。旧会话、旧回执、定时提示词和模板文件不改。新一轮自动按新版规范校核，原生提示若仍写短稿也以本轮规范为准。若客户端缓存技能，重新读取 SKILL.md 及 references/report.md。测试失败保留现场。
 5. 仅在用户同时委托继续接入时，重新读取 `.minimax/skills/research-monitor/references/onboard.md` 和 references/report.md。执行 resume-first，复用原专用会话。只有 check 核对首份正式简报并返回 create_cron 后才创建一条指定定时，用 verify 检查结果。已有定时不能叠加。来源持续更新无需单独等待，遇到重要变化或来源不完整时按程序给出的具体原因处理。
+
+### 定时轮次中断
+
+- 程序会核对客户端本地定时运行、输入和显示消息，再比对会话记录。当前适配范围是已观察到的 Windows 客户端本地格式与北京时间上下文。客户端字段、系统提示或语言变化可能触发保护。不要按提醒开头、消息位置或时间接近程度放宽判断。
+- 如果旧版报“当前轮次或请求标识不唯一”，先用 `python -B monitor.py status 任务号` 查看。已结束且未封稿的批次不能补签。正常情况下，下一次独立有效轮次会保留原稿，重新覆盖上次确认以来的全部记录。已封稿但未确认的批次须先核对原生最终答复，不能直接撤销或重发。
+- 旧版状态中的 last_published 表示最近一次本机对账时间。它不能单独证明当前简报已发送。需要复核时使用 `python -B monitor.py audit 任务号 --native`，对照定时运行记录和本机回执。仅在本机检查原始记录，公开报错前删除项目内容和各类标识。

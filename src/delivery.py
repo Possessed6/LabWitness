@@ -429,8 +429,7 @@ def reconcile(task, token=None, *, checking=None, closeout=False):
             raise ValueError("尚未封稿。声明已发或提供本地文本都不能确认")
         seal_info=json.loads(raw)
     core.unique_session(task,sid)
-    proof_keys=integrity.KEYS
-    body,proof=minimax.final(sid,core.ROOT,{k:seal_info[k] for k in proof_keys},role)
+    body,proof=minimax.final(sid,core.ROOT,integrity.proof_fields(seal_info),role)
     if checking:
         # A receipt and the identity of the call which collected it are
         # independent pieces of evidence. A command-line option alone never
@@ -545,7 +544,7 @@ def _recheck_last(task,opening):
         role=core.get(db,"agent")
         sid=core.get(db,"session_id")
         receipt=json.loads(core.get(db,"receipt_"+token))
-    body,proof=minimax.final(sid,core.ROOT,{k:receipt[k] for k in integrity.KEYS},role)
+    body,proof=minimax.final(sid,core.ROOT,integrity.proof_fields(receipt),role)
     if body!=row["body"] or dict(proof,token=token,through=row["hi"])!=receipt:
         raise ValueError("上次已确认的原生消息未能复验，保留现有基准，暂停新汇报")
     live=minimax.capture(sid,core.ROOT,role,anchor=opening)
@@ -576,7 +575,12 @@ def cycle(task,full=False,scheduled=False):
             return dict(skipped=True,timing=timing)
     sid=state["session_id"]
     core.unique_session(task,sid)
-    opening=minimax.capture(sid,core.ROOT,state["agent"],optional=True)
+    scheduled_task=None
+    if scheduled:
+        with core.connection(task) as (db,_):
+            if core.get(db,"onboard"):
+                scheduled_task=task
+    opening=minimax.capture(sid,core.ROOT,state["agent"],optional=True,scheduled_task=scheduled_task)
     if scheduled and not opening:
         return dict(complete=False,hold="缺少活跃的专用会话请求，未进行定时检查")
     if scheduled:

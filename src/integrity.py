@@ -14,6 +14,14 @@ import reader
 KEYS=("session_id","turn","request_id","request_ms","sealed_ms","request_offset","identity")
 
 
+def proof_fields(record):
+    # Preserve the exact V2/V3 receipt shape when there is no cron evidence.
+    fields={k:record[k] for k in KEYS}
+    if "cron" in record:
+        fields["cron"]=record["cron"]
+    return fields
+
+
 def sha(value):
     return hashlib.sha256(value.encode("utf8") if isinstance(value,str) else value).hexdigest()
 
@@ -64,7 +72,7 @@ def _verify(db,folder,row):
             or packet["token"]!=token or packet["after"]!=row["lo"] or packet["through"]!=row["hi"]
             or packet["generated"]!=row["stamp"] or receipt["through"]!=row["hi"] or receipt["token"]!=token
             or seal.get("packet_sha256")!=sha(row["packet"]) or seal["expected"]!=row["body"]
-            or receipt["sha256"]!=sha(row["body"]) or any(seal[k]!=receipt[k] for k in KEYS)):
+            or receipt["sha256"]!=sha(row["body"]) or proof_fields(seal)!=proof_fields(receipt)):
         raise ValueError("汇报范围、冻结证据、正文或回执校验失败")
     delivered=db.execute("SELECT * FROM delivered WHERE token=?",(token,)).fetchone()
     if not delivered or tuple(delivered[k] for k in ("session","turn","message"))!=tuple(
@@ -120,7 +128,7 @@ def audit(task,native=False):
                 verified+=1
                 if native:
                     receipt=json.loads(core.get(db,"receipt_"+row["token"]))
-                    proof={k:receipt[k] for k in KEYS}
+                    proof=proof_fields(receipt)
                     body,data=minimax.final(sid,core.ROOT,proof,role)
                     if (body!=row["body"] or data["message"] in seen
                             or dict(data,token=row["token"],through=row["hi"])!=receipt):

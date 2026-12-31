@@ -12,6 +12,10 @@ In a local MiniMax Code task, send this message.
 
 **For the installing agent** — read [INSTALL.md](INSTALL.md), set up the checkout, register or verify the native role and run the isolated checks. Do not start live monitoring. A local approval or opening the new project manually may be necessary. The baseline environment is Windows with Python 3.11+. [Manual setup](docs/SETUP.md) is available if auto-detection fails.
 
+## V3.6.1 scheduled request verification
+
+Scheduled intake jobs now match the exact request against the native run, turn ingress and displayed message. Only recognized, non-interactive notices may coexist with that request. Duplicate instructions, altered text and unknown formats still block publication. Existing receipts and explicit scoped replies keep their prior checks.
+
 ## V3.6 research briefs
 
 Reports explain what changed, who chose the approach, the stated reasons and tradeoffs, what evidence was checked, and whether a decision is needed. Quiet checks stay short. Existing automatic jobs keep their schedules. Custom templates are preserved. Internal identifiers are screened with heuristics that can miss or misclassify terms. Raw evidence remains local. Manual workflows can opt in with `seal --research`.

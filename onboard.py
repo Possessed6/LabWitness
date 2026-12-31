@@ -270,7 +270,7 @@ def retry(task, token):
         require(pending is not None and pending["token"]==token,"待核批次已变更")
         seal = json.loads(core.get(db, "sealed_"+token,"null"))
         require(seal, "尚未封稿")
-        body, proof = minimax.final(sid, core.ROOT, {k:seal[k] for k in integrity.KEYS}, ROLE)
+        body, proof = minimax.final(sid, core.ROOT, integrity.proof_fields(seal), ROLE)
         require(body != seal["expected"], "正文一致，禁止退回")
         retryable(db,sid,pending,proof)
         n = int(core.get(db,"first_retries","0"))+1
@@ -295,7 +295,7 @@ def check(task, verify=False):
         require(report is not None, "尚无首报，请检查专用会话")
         seal = json.loads(core.get(db, "sealed_"+report["token"], "null"))
         require(seal, "尚未封稿，禁止定时")
-        body, proof = minimax.final(sid, core.ROOT, {k:seal[k] for k in integrity.KEYS}, ROLE)
+        body, proof = minimax.final(sid, core.ROOT, integrity.proof_fields(seal), ROLE)
         if body != seal["expected"]:
             require(not verify, "原生最终消息与首报封稿不符，禁止自动继续")
             retryable(db,sid,report,proof)

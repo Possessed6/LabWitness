@@ -131,7 +131,7 @@ def _identity(path):
     return [s.st_dev,s.st_ino]
 
 
-def capture(sid,workspace,role=None,*,optional=False,anchor=None,match=None):
+def capture(sid,workspace,role=None,*,optional=False,anchor=None,match=None,scheduled_task=None):
     """Optionally record the active request when freezing the evidence."""
     path=locate(sid,workspace,role)
     if anchor and anchor.get("identity")!=_identity(path):
@@ -143,7 +143,16 @@ def capture(sid,workspace,role=None,*,optional=False,anchor=None,match=None):
             return None
         raise ValueError("没有可封稿的当前轮次，已结束的历史答复不能补作本批回执")
     user=rows[-1]
-    if sum(r["turn"]==user["turn"] for r in rows)!=1 or sum(r["message"]==user["message"] for r in rows)!=1:
+    count=sum(r["turn"]==user["turn"] for r in rows)
+    prior=(anchor or {}).get("cron")
+    cron=None
+    if match is None and (scheduled_task or prior or (count>1 and role=="research-monitor-v3")):
+        import cron_request
+        task=scheduled_task or (prior or {}).get("task")
+        with closing(_db()) as db:
+            user,cron=cron_request.verify(db,path,path.parents[6],workspace,sid,role,rows,
+                                          user["turn"],time.time_ns()//1_000_000,task,prior)
+    elif count!=1 or sum(r["message"]==user["message"] for r in rows)!=1:
         raise ValueError("当前轮次或请求标识不唯一")
     if match is not None and user["text"]!=match:
         raise ValueError("当前原生请求不是这条事项的精确确认。保留未结项")
@@ -153,7 +162,9 @@ def capture(sid,workspace,role=None,*,optional=False,anchor=None,match=None):
     proof=dict(session_id=sid,turn=user["turn"],request_id=user["message"],
                request_ms=user["timestamp_ms"],request_offset=user["offset"],
                identity=_identity(path),sealed_ms=at)
-    if anchor and any(proof.get(k)!=v for k,v in anchor.items() if k!="sealed_ms"):
+    if cron:
+        proof["cron"]=cron
+    if anchor and any(proof.get(k)!=v for k,v in anchor.items() if k not in ("sealed_ms","cron")):
         raise ValueError("冻结后对话轮次已变，不能把旧稿绑定到追问或其他轮次")
     return proof
 
@@ -190,8 +201,7 @@ def agent(sid):
 
 
 def _runtime_notice(path, middle, seal, end):
-    # Only final-message matching can ignore this exact non-interactive,
-    # scalar runtime record. Never relax request, approval or source parsing.
+    # Legacy receipts only. No change to the narrow post-seal exception.
     if not seal["sealed_ms"] <= middle["timestamp_ms"] <= end["timestamp_ms"]:
         return False
     with path.open("rb") as f:
@@ -217,7 +227,15 @@ def final(sid, workspace, seal, role=None):
         raise ValueError("本机消息文件已更换，不能自动确认")
     rows=list(_records(path,start=seal.get("request_offset")))
     selected = [r for r in rows if r["turn"] == seal["turn"]]
-    if ([r["role"] for r in selected]==["user","user","assistant"]
+    if "cron" in seal:
+        import cron_request
+        if not selected or selected[-1]["role"]!="assistant":
+            raise ValueError("本轮尚无唯一的最终回复，保留原基准")
+        with closing(_db()) as db:
+            request,_=cron_request.verify(db,path,path.parents[6],workspace,sid,role,rows,
+                seal["turn"],seal["sealed_ms"],seal["cron"]["task"],seal["cron"],selected[-1])
+        selected=[request,selected[-1]]
+    elif ([r["role"] for r in selected]==["user","user","assistant"]
             and len({r["message"] for r in selected})==3
             and _runtime_notice(path, selected[1], seal, selected[-1])):
         selected = selected[::2]
