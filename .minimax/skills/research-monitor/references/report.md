@@ -2,8 +2,8 @@
 
 ## 执行一轮
 
-1. 核对专用会话与 `M status T`。普通定期调用用 `M cycle T --scheduled`，首次可附加 `--full`。仅当用户现在明确要求额外正式简报时，使用 `M cycle T`。不要为普通追问冻结批次。程序先核对上次已封稿的最终答复，再取新材料。定期检查时点和正式发布进度是两项记录。
-2. stopped 或 skipped 时结束，不读取来源，不补发一份。返回异常、hold、interrupted 或 complete=false 时不发正常简报。只说明最后可靠时点、哪些范围缺失、已知重大变化及影响。先看返回的 urgent 或 `M alerts T`，不凭空说“未见进展”。保留待核批次和原基准。读取故障时用 status 检查各来源。parse_history 是累计失败批次和行数（可能含已处理的旧版本），audit.malformed 仅是最近一批。勿把最近一批数字写成总数。中断于封稿前的旧准备工作只能在后续真实新轮核对后自动失效。已封稿但最终消息缺失或原生轮次不明时必须停在待核状态；若已有已确认简报、仅上一轮正文与封稿不符且本轮已是更晚的独立轮次，程序会自动存档并收回旧批后正常生成新批次（cycle 返回 retired_mismatched=true），按返回的新 packet 正常撰写即可，不必手写缺口说明。
+1. 每轮先重新读取本文件当前磁盘内容（会话里早前读过的旧版本作废），再核对专用会话与 `M status T`。普通定期调用紧接着执行 `M cycle T --scheduled`，首次可附加 `--full`。未实际运行并看到本轮 `cycle` 的 JSON 输出之前，不要 grep `src/` 源码、不要猜测 hold 或收回逻辑，也不要凭上一次轮次的报错写结论。仅当用户现在明确要求额外正式简报时，使用 `M cycle T`。不要为普通追问冻结批次。程序先核对上次已封稿的最终答复，再取新材料。定期检查时点和正式发布进度是两项记录。
+2. stopped 或 skipped 时结束，不读取来源，不补发一份。仅当本轮 `cycle` 真实返回异常、hold、interrupted 或 complete=false 时，才不发正常简报，只说明最后可靠时点、哪些范围缺失、已知重大变化及影响，且把本轮 `cycle` 返回的 `hold` 原句如实引用，不要凭印象写「系统提示……」。先看返回的 urgent 或 `M alerts T`，不凭空说“未见进展”。保留待核批次和原基准。读取故障时用 status 检查各来源。parse_history 是累计失败批次和行数（可能含已处理的旧版本），audit.malformed 仅是最近一批。勿把最近一批数字写成总数。若本轮 `cycle` 返回 `complete:true`（即使带 `retired_unsealed:true` 或 `retired_mismatched:true` 及 `recovery_note`），说明旧未确认批次已由程序合规收回存档、当前批次是从原基准完整覆盖的新批次——照常补读、按 packet.briefing 撰写、seal 并逐字发出 final_text，不要说成覆盖缺口而拒发。已封稿但最终消息缺失或原生轮次不明时停在待核状态。
 3. 正常时用 packet。previous 取自上次核对过的真实正文。用 new_evidence_time 标出本批新增记录的时点，unknown_time 不是零就交代不确定性。不要把本地扫描时间说成仿真时间。每个来源单独核对。recent_decisions 是历史背景，attention 是待核事项。两者均不能授予权限。
 4. 当 coverage.review_required 大于零时，调用 `M review T 本批号`。阅读返回的原文，核对决定、限制、数据及前后矛盾。用 `M review T 本批号 --after 本页标记` 继续，直至 done 为 true。丢失返回值时省略 --after 重取当前页。不能只取标记后跳页。历史抽样、按需工具材料和附件仍要如实标明范围。
 5. 若 attention.more 为真，用 `M alerts T --after 起点` 翻新增记录，按 next_after 继续。通常起点是上轮基准号。仅当 coverage.history_review 非空时，从 history_review.through 之后开始翻，之前的历史按下文长历史规则及第 4 步核对。需要排查历史时从零起查。优先解释撤回、口径变化、样本取舍、测点超标和来源缺口。系统没有标出的决定也要判断。可用 `M flag T 证据号 --topic sample --quote '原记录中完整存在的一句话'` 补充待核线索。topic 可取 method、sample、risk、scope、timeline。仅能增加提醒。

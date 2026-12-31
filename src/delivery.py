@@ -447,7 +447,7 @@ def reconcile(task, token=None, *, checking=None, closeout=False):
         if _draft(d,token) != seal_info["draft"]:
             raise ValueError("封稿后本地原稿发生改动")
         if body != seal_info["expected"]:
-            raise ValueError("平台最终正文与封稿不一致。保留待核批次，核对后取消重报")
+            raise ValueError("平台最终正文与封稿不一致。未确认本批，基准未推进。")
         db.execute("""CREATE TABLE IF NOT EXISTS delivered(
             token TEXT PRIMARY KEY,session TEXT,turn TEXT,message TEXT,
             UNIQUE(session,turn),UNIQUE(session,message))""")
@@ -671,5 +671,9 @@ def cycle(task,full=False,scheduled=False):
     packet=brief(task,freeze=True,anchor=opening)
     if packet.get("existing_pending"):
         return dict(complete=False,hold="已有待发批次，请勿并发重发",urgent=alerts(task))
-    return dict(complete=True,confirmed=confirmed,rechecked=rechecked,retired_unsealed=retired,
+    result=dict(complete=True,confirmed=confirmed,rechecked=rechecked,retired_unsealed=retired,
                 retired_mismatched=retired_mismatch,urgent_count=packet["attention"]["new_count"],packet=packet)
+    if retired or retired_mismatch:
+        result["recovery_note"]=("旧未确认批次已由程序合规收回存档，当前是一个完整的新批次（complete=true）。"
+                                 "这不是覆盖缺口，请按 packet.briefing 正常撰写、补读并执行 seal，然后逐字发出封稿全文。")
+    return result

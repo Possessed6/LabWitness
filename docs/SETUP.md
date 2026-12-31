@@ -85,18 +85,18 @@ SSH 需要本机 OpenSSH 客户端，已核对的主机密钥，可免交互登�
 
 排查时可以用 `python -B monitor.py status 任务号` 查看 parse_history 和 issue。若是上次派发结果不明，先核对原会话有没有产生新轮次，切勿手工重发、修改数据库或清除回执。旧解析器留下的缺口仅在新版能完整识别同一段历史时可恢复。升级本身不会启动采集或定时。
 
-## 7. V3.6.3 原地更新与续接
+## 7. V3.6.4 原地更新与续接
 
 在原普通接入会话发出请求即可。
 
-> 请把当前 LabWitness 原地升级到 https://github.com/Possessed6/LabWitness 的 v3.6.3，保留原配置、监测对话和任务。检查原会话、原定时与待核状态，不手动投递，不重建任务。
+> 请把当前 LabWitness 原地升级到 https://github.com/Possessed6/LabWitness 的 v3.6.4，保留原配置、监测对话和任务。检查原会话、原定时与待核状态，不手动投递，不重建任务。
 
 负责升级的 MiniMax Code 请按以下步骤操作。
 
 1. 确认当前已有安装和工作区，先核实没有正在执行的本地汇报或将要触发的任务。保留 .local、projects、management、用户模板、角色、会话和原生定时。升级过程中不读被监测的工程文件，不上传任何本地数据。
-2. Git 安装先确认 origin 对应 Possessed6/LabWitness，工作树无未提交的程序修改，记录当前提交。在原目录执行 `git fetch origin tag v3.6.3`，再执行 `git merge --ff-only v3.6.3`。遇到版本分叉、私有修改或更高版本时不覆盖、不降级。
+2. Git 安装先确认 origin 对应 Possessed6/LabWitness，工作树无未提交的程序修改，记录当前提交。在原目录执行 `git fetch origin tag v3.6.4`，再执行 `git merge --ff-only v3.6.4`。遇到版本分叉、私有修改或更高版本时不覆盖、不降级。
 3. ZIP 安装先确认原版本，在独立临时目录比较官方旧版和新版。仅备份、更新与旧版一致的程序、技能、测试和公开文档，新增文件不得与本机文件冲突。原版不明、程序被定制或目录不同则保留现场。禁止替换整个项目。
-4. 在原工作区执行 `python -B install.py --check` 和 `python -B -m unittest discover -s tests -p test_v363.py`。角色模板、旧会话、旧回执、定时提示词和用户改过的模板文件不改；仍是旧默认模板的任务会自动使用 V3.6 起的物理读者规范。截止后普通追加由程序注明冻结时间并留到下一轮；已开始正常定期汇报的任务若因模型改写最终回复而封稿不符，会在下一次独立轮次自动存档收回并从原基准重报。若客户端缓存技能，重新读取 SKILL.md 及 references/report.md。测试失败保留现场。
+4. 在原工作区执行 `python -B install.py --check` 和 `python -B -m unittest discover -s tests -p test_v363.py`。角色模板、旧会话、旧回执、定时提示词和用户改过的模板文件不改；仍是旧默认模板的任务会自动使用 V3.6 起的物理读者规范。截止后普通追加由程序注明冻结时间并留到下一轮；已开始正常定期汇报的任务若因模型改写最终回复而封稿不符，会在下一次独立轮次自动存档收回并从原基准重报。每次定期调用必须重读磁盘上的 SKILL.md 及 references/report.md 并先执行 `cycle`，不要凭旧报错或源码搜索作判断。测试失败保留现场。
 5. 升级前若有已结束轮次留下的未封稿批次，保留它不要手动改库；下一次正常定时核对时会按程序规则保留旧稿并重做，基准仍从上一次已确认位置继续。仅在用户同时委托继续接入时，重新读取 `.minimax/skills/research-monitor/references/onboard.md` 和 references/report.md，执行 resume-first 复用原专用会话。只有 check 核对首份正式简报并返回 create_cron 后才创建一条指定定时，用 verify 检查结果。已有定时不能叠加。
 
 ### 定时轮次中断

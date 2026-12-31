@@ -25,6 +25,7 @@ class PeriodicMismatchRecovery(Lab):
         r = delivery.cycle(self.task)
         self.assertTrue(r["complete"])
         self.assertTrue(r["retired_mismatched"])
+        self.assertIn("这不是覆盖缺口", r.get("recovery_note", ""))
         pkt = r["packet"]
         self.assertEqual(pkt["after"], p2["after"])
         self.assertGreater(pkt["through"], p2["through"])
